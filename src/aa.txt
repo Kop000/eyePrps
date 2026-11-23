@@ -1,0 +1,152 @@
+flowchart TD
+    %% 1. 数据输入层
+    subgraph "数据输入层"
+        A[原始眼动数据<br>L1_Adult_Eyetracking.xlsx] --> B
+        S[刺激文本信息<br>stimuli_info.xlsx] --> B
+        Z[行为数据<br>Readingvoc'GSRT Quotient'/2分类] --> B
+    end
+
+    %% 2. 初始化与配置阶段
+    subgraph "初始化与配置阶段"
+        C1[命令行参数解析<br>argparse] --> C2[全局配置初始化<br>Config对象]
+        C2 --> C3[随机种子设置<br>random/np/torch]
+        C3 --> C4[模型类型选择<br>MODEL_CLASS设置]
+        C4 --> C5[设备选择<br>cuda/cpu]
+    end
+
+    %% 3. 数据预处理层
+    subgraph "数据预处理层"
+        B --> D1[数据清洗<br>_clean_data]
+        D1 --> D2[特征提取<br>构建_data, _stimuli, _folds]
+        D2 --> D3[_iter_trials<br>层级遍历生成器]
+        D3 --> D4[分层交叉验证分配<br>stratified_fold_assignment]
+        D4 --> D5[训练词向量模型<br>train_word_vector_model]
+        D5 --> D6[特征向量生成<br>iter_folds]
+    end
+
+    %% 4. 词向量模型与评估器准备
+    subgraph "词向量模型与评估器准备"
+        C5 --> E1[词向量模型选择]
+        E1 -->|"none"| E2[NoWordVectors]
+        E1 -->|"bert"| E3[BertWordVectors]
+        E1 -->|"bertmeandiff"| E4[BertMeandiffWordVectors]
+        E1 -->|"bertpca"| E5[BertPCAWordVectors]
+        E1 -->|"lingfeat"| E6[LingFeatWordVectors]
+        
+        C5 --> E7[评估器初始化]
+        E7 -->|"classification"| E8[ROC对象初始化]
+        E7 -->|"regression"| E9[PRE对象初始化]
+    end
+
+    %% 5. 预训练阶段（可选）
+    subgraph "预训练阶段（可选）"
+        E5 --> F1[预训练向量模型选择]
+        F1 -->|"bertmeandiff特殊处理"| F2[BertPCAWordVectors]
+        F1 -->|"其他情况"| F3[与主流程相同]
+        
+        F2 --> G1[预训练数据预处理]
+        F3 --> G1
+        G1 --> G2[创建PretrainingDataPreprocessor]
+        G2 --> G3[训练词向量模型<br>train_word_vector_model]
+        G3 --> G4[创建PretrainingDataset]
+        G4 --> G5[数据集标准化<br>standardize]
+        G5 --> G6{是否参数调优?}
+        G6 -->|"是"| G7[生成多个预训练模型<br>replicate_pretrained_models]
+        G6 -->|"否"| G8[单个模型预训练<br>pretrain_model]
+    end
+
+    %% 6. 批次构建与训练层
+    subgraph "批次构建与训练层"
+        D6 --> H1[创建EyetrackingDataset]
+        G7 --> H1
+        G8 --> H1
+        H1 --> H2[批次生成<br>__getitem__]
+        H2 --> H3[返回特征张量X<br>标签张量y<br>被试ID]
+        H3 --> H4[模型训练与评估]
+    end
+
+    %% 7. 主实验流程（10折交叉验证）
+    subgraph "主实验流程（10折交叉验证）"
+        E6 --> I1[主函数执行<br>main]
+        E9 --> I1
+        E8 --> I1
+        H4 --> I1
+        
+        I1 --> I2{是否smash模式?}
+        I2 -->|"是"| I3[多次独立运行(1-5)]
+        I2 -->|"否"| I4[单次运行]
+        
+        I3 --> I5[创建EyetrackingDataPreprocessor]
+        I4 --> I5
+        
+        I5 --> I6[开始10折交叉验证循环]
+        
+        subgraph "每个测试折叠的处理"
+            I6 --> J1[折叠分配: test/dev/train]
+            J1 --> J2{是否参数调优?}
+            
+            subgraph "参数调优子流程"
+                J2 -->|"是"| J3[dev折叠循环]
+                J3 --> J4[训练词向量模型<br>train_word_vector_model]
+                J4 --> J5[创建训练数据集<br>EyetrackingDataset]
+                J5 --> J6[创建验证数据集<br>EyetrackingDataset]
+                J6 --> J7[参数组合循环]
+                J7 --> J8[模型训练<br>train_model]
+                J8 --> J9[模型评估<br>evaluate]
+                J9 --> J10[记录评估结果]
+                J10 --> J11{更多参数组合?}
+                J11 -->|"是"| J7
+                J11 -->|"否"| J12{更多dev折叠?}
+                J12 -->|"是"| J3
+                J12 -->|"否"| J13[选择最佳参数集]
+            end
+            
+            J2 -->|"否"| J14{是否加载参数?}
+            J14 -->|"是"| J15[加载预调参数]
+            J14 -->|"否"| J16[使用默认参数]
+            
+            J13 --> J17{是否预训练?}
+            J15 --> J17
+            J16 --> J17
+            J17 -->|"是"| J18[使用最佳参数预训练]
+            J17 -->|"否"| J19[不使用预训练模型]
+            
+            J18 --> J20[最终模型训练数据准备]
+            J19 --> J20
+            J20 --> J21[创建训练数据集<br>EyetrackingDataset]
+            J21 --> J22[创建验证数据集<br>EyetrackingDataset]
+            J22 --> J23[创建测试数据集<br>EyetrackingDataset]
+            J23 --> J24[模型最终训练<br>train_model]
+            J24 --> J25[模型测试集评估<br>evaluate]
+            J25 --> J26[记录测试结果]
+            
+            subgraph "结果可视化与保存"
+                J26 --> J27{是否绘图?}
+                J27 -->|"是"| J28{任务类型?}
+                J28 -->|"classification"| J29[更新ROC曲线数据<br>get_tprs_aucs]
+                J28 -->|"regression"| J30[更新回归指标<br>update_regression_metrics]
+            end
+            
+            J29 --> J31{更多测试折叠?}
+            J30 --> J31
+            J31 -->|"是"| I6
+            J31 -->|"否"| J32[保存调优参数<br>save_tuned_parameters]
+        end
+    end
+
+    %% 9. 最终结果处理与输出
+    subgraph "最终结果处理与输出"
+        J32 --> K1{任务类型?}
+        K1 -->|"classification"| K2[计算平均测试指标]
+        K1 -->|"regression"| K3[计算平均回归指标]
+        
+        K2 --> K4[绘制ROC曲线<br>plot]
+        K3 --> K5[更新并保存回归指标<br>update_metrics]
+        
+        K4 --> K6[保存ROC曲线<br>save]
+        K5 --> K7[绘制回归结果<br>plot]
+        
+        K6 --> K8[保存最终评估结果到文件]
+        K7 --> K8
+        K8 --> K9[实验完成]
+    end
