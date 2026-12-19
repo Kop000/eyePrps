@@ -1,0 +1,34 @@
+# Local data and derived outputs (never commit raw or participant-level data)
+data/
+outputs/
+results/
+derived_exports/
+*.nii
+*.nii.gz
+*.xlsx
+*.xls
+*.csv
+*.tsv
+*.docx
+*.pptx
+*.pdf
+*.png
+*.svg
+
+# Credentials / environment files
+.env
+*.pem
+*.key
+license.txt
+
+# Python / editor / OS caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.matplotlib_cache/
+.nilearn_data/
+.ipynb_checkpoints/
+.DS_Store
+*.log

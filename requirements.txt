@@ -1,0 +1,19 @@
+# Core Python dependencies for the original code archive.
+# Python 3.11 is recommended (original bytecode includes 3.11/3.12).
+numpy>=1.23
+pandas>=1.5
+scipy>=1.9
+scikit-learn>=1.2
+torch>=2.0
+matplotlib>=3.6
+seaborn>=0.12
+statsmodels>=0.14
+openpyxl>=3.1
+xlrd>=2.0
+tqdm>=4.64
+shap>=0.42
+nibabel>=5.0
+nilearn>=0.10
+Pillow>=9.0
+# Optional baseline dependency:
+lightgbm>=4.0
